@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>London, Berlin, China and San Francisco times</title>
+<title>London, Berlin, China, San Francisco and Rio de Janeiro times</title>
 <style>
   .viz-root {
     color-scheme: dark;
@@ -105,7 +105,7 @@
 <body>
 <div class="viz-root">
   <div class="card">
-    <h1>London · Berlin · China · San Francisco</h1>
+    <h1>London · Berlin · China · San Francisco · Rio de Janeiro</h1>
     <p class="sentence" id="sentence"></p>
 
     <div class="filters">
@@ -146,6 +146,7 @@ const CITIES = [
   { id: 'ber', name: 'Berlin', tz: 'Europe/Berlin' },
   { id: 'chn', name: 'China', tz: 'Asia/Shanghai' },
   { id: 'sfo', name: 'San Francisco', tz: 'America/Los_Angeles' },
+  { id: 'rio', name: 'Rio de Janeiro', tz: 'America/Sao_Paulo' },
 ];
 const STEP = 15;          // minutes per slider step
 const SLOTS = 96;         // steps in a day
@@ -306,7 +307,7 @@ function init() {
     sets.push(CITIES.map((_, i) => i));
     let html = '<tr><th>Who</th>' + CITIES.map((c) => '<th>' + c.name + ' time</th>').join('') + '</tr>';
     for (const set of sets) {
-      const who = set.length === CITIES.length ? 'All four' : set.map((i) => CITIES[i].name).join(' and ');
+      const who = set.length === CITIES.length ? 'All five' : set.map((i) => CITIES[i].name).join(' and ');
       const flags = awake[0].map((_, k) => set.every((i) => awake[i][k]));
       const rs = runs(flags);
       html += '<tr><td>' + who + '</td>';
@@ -326,7 +327,7 @@ function init() {
     }
     $('overlaps').innerHTML = html;
     $('note').textContent = 'Grey times belong to the cities that are not part of that pair. ' +
-      'London, Berlin and San Francisco change their clocks in spring and autumn, China does not, so the gaps depend on the date.';
+      'London, Berlin and San Francisco change their clocks in spring and autumn, China and Rio de Janeiro do not, so the gaps depend on the date.';
   }
 
   function drawTime() {
