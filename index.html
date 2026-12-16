@@ -55,7 +55,18 @@
   .chart { display: grid; grid-template-columns: 240px 1fr; column-gap: 16px; }
   .labels, .strips { display: grid; grid-auto-rows: 64px; row-gap: 12px; }
   .lab { display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
-  .lab .name { font-size: 13px; font-weight: 650; }
+  .tog {
+    font: inherit; font-size: 13px; font-weight: 650; color: var(--ink);
+    background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+    display: flex; align-items: center; gap: 6px; text-align: left;
+  }
+  .tog .chev { width: 10px; font-size: 14px; color: var(--ink-2); }
+  .tog:hover .chev { color: var(--ink); }
+  .tog:focus-visible { outline: 2px solid var(--work); outline-offset: 2px; border-radius: 3px; }
+  .lab.off .tog { color: var(--ink-2); font-weight: 500; }
+  .lab .time, .lab .meta { padding-left: 16px; }
+  .strip.off { display: block; border-radius: 0; background: linear-gradient(var(--hair), var(--hair)) center / 100% 1px no-repeat; }
+  [hidden] { display: none !important; }
   .lab .time { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .lab .meta { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
@@ -123,16 +134,16 @@
       <div class="strips" id="strips" title="Drag to move the time"></div>
     </div>
     <div class="legend">
-      <span><i class="sw work"></i>Working hours, 09 to 17</span>
+      <span><i class="sw work"></i>Working hours, 09 to 18</span>
       <span><i class="sw awake"></i>Awake, 07 to 23</span>
       <span><i class="sw sleep"></i>Night</span>
       <span><i class="bar"></i>Midnight, a new day starts</span>
     </div>
 
-    <h2>Move the time in any city, the others follow</h2>
+    <h2 id="sl-head">Move the time in any city, the others follow</h2>
     <div class="sliders" id="sliders"></div>
 
-    <h2>When both are awake (07 to 23) on this day</h2>
+    <h2 id="ov-head">When both are awake (07 to 23) on this day</h2>
     <table id="overlaps"></table>
     <p class="note" id="note"></p>
   </div>
@@ -152,7 +163,7 @@ const STEP = 15;          // minutes per slider step
 const SLOTS = 96;         // steps in a day
 const MIN = 60000;
 const AWAKE = [7, 23];
-const WORK = [9, 17];
+const WORK = [9, 18];
 
 const numFmt = {};
 const dayFmt = {};
@@ -248,7 +259,9 @@ function hoursText(min) {
 function init() {
   const $ = (id) => document.getElementById(id);
   const stateWord = { work: 'working hours', awake: 'awake', sleep: 'night' };
-  const state = { date: '', baseIdx: 0, t: 0 };
+  const state = { date: '', baseIdx: 0, t: 0, hidden: new Set() };   // hidden: ids of rolled-up cities
+  const isOff = (c) => state.hidden.has(c.id);
+  const shown = () => CITIES.filter((c) => !isOff(c));
 
   const baseMs = () => {
     const [y, mo, d] = state.date.split('-').map(Number);
@@ -265,25 +278,39 @@ function init() {
 
   // Static pieces
   $('base').innerHTML = CITIES.map((c, i) => '<option value="' + i + '">' + c.name + '</option>').join('');
-  $('labels').innerHTML = CITIES.map((c) =>
-    '<div class="lab"><span class="name">' + c.name + '</span>' +
-    '<span class="time" id="time-' + c.id + '"></span>' +
-    '<span class="meta" id="meta-' + c.id + '"></span></div>').join('');
   $('sliders').innerHTML = CITIES.map((c) =>
     '<label class="name" for="sl-' + c.id + '">' + c.name + '</label>' +
     '<input type="range" id="sl-' + c.id + '" min="0" max="' + (1440 - STEP) + '" step="' + STEP + '">' +
     '<output id="out-' + c.id + '"></output>').join('') +
     '<div class="ticks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>';
 
+  function drawLabels() {
+    $('labels').innerHTML = CITIES.map((c) => {
+      const off = isOff(c);
+      const btn = '<button type="button" class="tog" data-id="' + c.id + '" aria-expanded="' + !off +
+        '" title="' + (off ? 'Show ' : 'Roll up ') + c.name + '"><span class="chev">' + (off ? '▸' : '▾') +
+        '</span>' + c.name + '</button>';
+      if (off) return '<div class="lab off">' + btn + '</div>';
+      return '<div class="lab">' + btn + '<span class="time" id="time-' + c.id + '"></span>' +
+        '<span class="meta" id="meta-' + c.id + '"></span></div>';
+    }).join('');
+    const rows = CITIES.map((c) => (isOff(c) ? '22px' : '64px')).join(' ');
+    $('labels').style.gridTemplateRows = rows;
+    $('strips').style.gridTemplateRows = rows;
+  }
+
   function drawDay() {
     const base = baseMs();
+    const on = shown();
+    drawLabels();
     let html = '';
     for (const c of CITIES) {
+      if (isOff(c)) { html += '<div class="strip off"></div>'; continue; }
       html += '<div class="strip">';
       for (let i = 0; i < 24; i++) {
         const ms = base + i * 60 * MIN;
         const h = parts(c.tz, ms).h;
-        const tip = CITIES.map((x) => x.name + ' ' + hhmm(localMin(x.tz, ms))).join('  =  ');
+        const tip = on.map((x) => x.name + ' ' + hhmm(localMin(x.tz, ms))).join('  =  ');
         html += '<div class="cell ' + stateOf(c.tz, ms) + (h === 0 ? ' midnight' : '') +
           '" title="' + tip + '">' + pad(h) + '</div>';
       }
@@ -294,6 +321,12 @@ function init() {
   }
 
   function drawOverlaps(base) {
+    const on = CITIES.map((_, i) => i).filter((i) => !isOff(CITIES[i]));
+    const few = on.length < 2;
+    $('ov-head').hidden = few;
+    $('overlaps').hidden = few;
+    $('note').hidden = few;
+    if (few) return;
     const awake = CITIES.map((c) => {
       const row = [];
       for (let k = 0; k < SLOTS; k++) {
@@ -303,18 +336,21 @@ function init() {
       return row;
     });
     const sets = [];
-    for (let a = 0; a < CITIES.length; a++) for (let b = a + 1; b < CITIES.length; b++) sets.push([a, b]);
-    sets.push(CITIES.map((_, i) => i));
-    let html = '<tr><th>Who</th>' + CITIES.map((c) => '<th>' + c.name + ' time</th>').join('') + '</tr>';
+    for (let a = 0; a < on.length; a++) for (let b = a + 1; b < on.length; b++) sets.push([on[a], on[b]]);
+    if (on.length > 2) sets.push(on);
+    const words = ['', '', 'two', 'three', 'four', 'five'];
+    let html = '<tr><th>Who</th>' + on.map((i) => '<th>' + CITIES[i].name + ' time</th>').join('') + '</tr>';
     for (const set of sets) {
-      const who = set.length === CITIES.length ? 'All five' : set.map((i) => CITIES[i].name).join(' and ');
+      const who = set.length > 2 ? 'All ' + (words[set.length] || set.length)
+        : set.map((i) => CITIES[i].name).join(' and ');
       const flags = awake[0].map((_, k) => set.every((i) => awake[i][k]));
       const rs = runs(flags);
       html += '<tr><td>' + who + '</td>';
       if (!rs.length) {
-        html += '<td class="none" colspan="' + CITIES.length + '">never at the same time</td>';
+        html += '<td class="none" colspan="' + on.length + '">never at the same time</td>';
       } else {
-        CITIES.forEach((c, i) => {
+        on.forEach((i) => {
+          const c = CITIES[i];
           const text = rs.map((r) => {
             const a = base + r.start * STEP * MIN;
             const b = a + r.len * STEP * MIN;
@@ -326,21 +362,25 @@ function init() {
       html += '</tr>';
     }
     $('overlaps').innerHTML = html;
-    $('note').textContent = 'Grey times belong to the cities that are not part of that pair. ' +
-      'London, Berlin and San Francisco change their clocks in spring and autumn, China and Rio de Janeiro do not, so the gaps depend on the date.';
+    $('note').textContent = (on.length > 2 ? 'Grey times belong to the cities that are not part of that pair. ' : '') +
+      'Some cities change their clocks in spring and autumn and others do not, so the gaps depend on the date.';
   }
 
   function drawTime() {
     const ms = nowMs();
+    const on = shown();
     $('marker').style.left = (state.t / 1440 * 100) + '%';
     $('date').value = state.date;
     $('base').value = String(state.baseIdx);
-
-    const baseCity = CITIES[state.baseIdx];
-    const bp = parts(baseCity.tz, ms);
-    const baseDay = Date.UTC(bp.y, bp.mo - 1, bp.d);
+    $('sl-head').hidden = !on.length;
+    $('sliders').hidden = !on.length;
 
     for (const c of CITIES) {
+      const off = isOff(c);
+      document.querySelector('label[for="sl-' + c.id + '"]').hidden = off;
+      $('sl-' + c.id).hidden = off;
+      $('out-' + c.id).hidden = off;
+      if (off) continue;
       const m = localMin(c.tz, ms);
       const st = stateOf(c.tz, ms);
       $('time-' + c.id).textContent = hhmm(m);
@@ -350,24 +390,44 @@ function init() {
       $('out-' + c.id).textContent = hhmm(m);
     }
 
-    const others = CITIES.filter((c) => c !== baseCity).map((c) => {
+    if (!on.length) {
+      $('sentence').textContent = 'Every city is rolled up. Click a city name to show it again.';
+      return;
+    }
+    // The sentence is told from the city the strip starts in, or the first shown one if that is rolled up.
+    const ref = isOff(CITIES[state.baseIdx]) ? on[0] : CITIES[state.baseIdx];
+    const rp = parts(ref.tz, ms);
+    const refDay = Date.UTC(rp.y, rp.mo - 1, rp.d);
+    const rest = on.filter((c) => c !== ref);
+    const others = rest.map((c) => {
       const p = parts(c.tz, ms);
-      const dd = Math.round((Date.UTC(p.y, p.mo - 1, p.d) - baseDay) / 86400000);
+      const dd = Math.round((Date.UTC(p.y, p.mo - 1, p.d) - refDay) / 86400000);
       const when = dd > 0 ? ' the next day' : dd < 0 ? ' the day before' : '';
       return '<b>' + hhmm(p.h * 60 + p.mi) + '</b>' + when + ' in ' + c.name;
     });
-    const gaps = CITIES.map((_, i) => [i, state.baseIdx]).filter(([a, b]) => a !== b).map(([a, b]) => {
-      const diff = offsetMin(CITIES[a].tz, ms) - offsetMin(CITIES[b].tz, ms);
-      if (diff === 0) return CITIES[a].name + ' and ' + CITIES[b].name + ' have the same time';
-      return CITIES[a].name + ' is ' + hoursText(diff) + (diff > 0 ? ' ahead of ' : ' behind ') + CITIES[b].name;
+    const gaps = rest.map((c) => {
+      const diff = offsetMin(c.tz, ms) - offsetMin(ref.tz, ms);
+      if (diff === 0) return c.name + ' and ' + ref.name + ' have the same time';
+      return c.name + ' is ' + hoursText(diff) + (diff > 0 ? ' ahead of ' : ' behind ') + ref.name;
     });
-    $('sentence').innerHTML = 'When it is <b>' + hhmm(bp.h * 60 + bp.mi) + '</b> in ' + baseCity.name +
-      ', it is ' + others.slice(0, -1).join(', ') + ' and ' + others[others.length - 1] + '.<br>' + gaps.join(' · ') + '.';
+    const refTime = '<b>' + hhmm(rp.h * 60 + rp.mi) + '</b> in ' + ref.name;
+    if (!rest.length) { $('sentence').innerHTML = 'It is ' + refTime + '.'; return; }
+    const list = others.length > 1 ? others.slice(0, -1).join(', ') + ' and ' + others[others.length - 1] : others[0];
+    $('sentence').innerHTML = 'When it is ' + refTime + ', it is ' + list + '.<br>' + gaps.join(' · ') + '.';
   }
 
   function drawAll() { drawDay(); drawTime(); }
 
   // Controls
+  $('labels').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tog');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    if (state.hidden.has(id)) state.hidden.delete(id); else state.hidden.add(id);
+    drawAll();
+    const again = document.querySelector('.tog[data-id="' + id + '"]');
+    if (again) again.focus();
+  });
   for (const c of CITIES) {
     $('sl-' + c.id).addEventListener('input', (e) => {
       state.t = slotFor(c.tz, baseMs(), +e.target.value);
