@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>London, Berlin, China and San Francisco times</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface: #ffffff;
+    --ink: #191919;
+    --ink-2: #666666;
+    --hair: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --sleep: #e7e7e7;  --on-sleep: #666666;
+    --awake: #9dc8f7;  --on-awake: #191919;
+    --work: #2370cd;   --on-work: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface: #191919;
+      --ink: #efefef;
+      --ink-2: #9c9c9c;
+      --hair: #303030;
+      --axis: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+      --sleep: #303030;  --on-sleep: #9c9c9c;
+      --awake: #0f4a96;  --on-awake: #efefef;
+      --work: #338ced;   --on-work: #0b0b0b;
+    }
+  }
+  html, body { margin: 0; }
+  body { background: #f9f9f9; }
+  @media (prefers-color-scheme: dark) { body { background: #0b0b0b; } }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--ink);
+    background: var(--page);
+    min-height: 100vh;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  .card {
+    max-width: 1040px;
+    min-width: 760px;
+    margin: 0 auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px 28px 28px;
+  }
+  h1 { font-size: 20px; margin: 0 0 6px; font-weight: 650; }
+  h2 { font-size: 14px; margin: 28px 0 12px; font-weight: 650; }
+  .sentence { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+  .sentence b { color: var(--ink); font-weight: 650; }
+
+  .filters { display: flex; gap: 16px; align-items: end; margin: 18px 0 20px; flex-wrap: wrap; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .filters input, .filters select, .filters button {
+    font: inherit; font-size: 14px; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--axis); border-radius: 6px;
+    padding: 6px 10px; height: 34px; box-sizing: border-box;
+  }
+  .filters button { cursor: pointer; }
+  .filters button:hover { background: var(--hair); }
+
+  .chart { display: grid; grid-template-columns: 240px 1fr; column-gap: 16px; }
+  .labels, .strips { display: grid; grid-auto-rows: 64px; row-gap: 12px; }
+  .lab { display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
+  .lab .name { font-size: 13px; font-weight: 650; }
+  .lab .time { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .lab .meta { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .sw.sleep { background: var(--sleep); } .sw.awake { background: var(--awake); } .sw.work { background: var(--work); }
+
+  .strips { position: relative; cursor: ew-resize; touch-action: none; user-select: none; }
+  .strip { display: grid; grid-template-columns: repeat(24, 1fr); border-radius: 4px; overflow: hidden; }
+  .cell {
+    box-sizing: border-box; border-right: 2px solid var(--surface);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  .cell:last-child { border-right: 0; }
+  .cell.sleep { background: var(--sleep); color: var(--on-sleep); }
+  .cell.awake { background: var(--awake); color: var(--on-awake); }
+  .cell.work  { background: var(--work);  color: var(--on-work); }
+  .cell.midnight { box-shadow: inset 3px 0 0 var(--ink); }
+  .marker {
+    position: absolute; top: -8px; bottom: -8px; width: 2px; margin-left: -1px;
+    background: var(--ink); pointer-events: none;
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .marker::before, .marker::after {
+    content: ""; position: absolute; left: -4px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--surface);
+  }
+  .marker::before { top: -6px; } .marker::after { bottom: -6px; }
+
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; margin: 20px 0 0 256px; font-size: 12px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .bar { width: 3px; height: 12px; background: var(--ink); }
+
+  .sliders { display: grid; grid-template-columns: 240px 1fr 64px; column-gap: 16px; row-gap: 10px; align-items: center; }
+  .sliders .name { font-size: 13px; font-weight: 650; }
+  .sliders input[type=range] { width: 100%; margin: 0; accent-color: var(--work); }
+  .sliders output { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+  .ticks { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; margin-top: -4px; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--hair); font-variant-numeric: tabular-nums; }
+  th { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  td.off { color: var(--ink-2); }
+  td.none { color: var(--ink-2); }
+  .note { font-size: 12px; color: var(--ink-2); margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="card">
+    <h1>London · Berlin · China · San Francisco</h1>
+    <p class="sentence" id="sentence"></p>
+
+    <div class="filters">
+      <label>Date
+        <input type="date" id="date">
+      </label>
+      <label>The strip starts at midnight in
+        <select id="base"></select>
+      </label>
+      <button type="button" id="now">Now</button>
+    </div>
+
+    <div class="chart">
+      <div class="labels" id="labels"></div>
+      <div class="strips" id="strips" title="Drag to move the time"></div>
+    </div>
+    <div class="legend">
+      <span><i class="sw work"></i>Working hours, 09 to 17</span>
+      <span><i class="sw awake"></i>Awake, 07 to 23</span>
+      <span><i class="sw sleep"></i>Night</span>
+      <span><i class="bar"></i>Midnight, a new day starts</span>
+    </div>
+
+    <h2>Move the time in any city, the others follow</h2>
+    <div class="sliders" id="sliders"></div>
+
+    <h2>When both are awake (07 to 23) on this day</h2>
+    <table id="overlaps"></table>
+    <p class="note" id="note"></p>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const CITIES = [
+  { id: 'lon', name: 'London', tz: 'Europe/London' },
+  { id: 'ber', name: 'Berlin', tz: 'Europe/Berlin' },
+  { id: 'chn', name: 'China', tz: 'Asia/Shanghai' },
+  { id: 'sfo', name: 'San Francisco', tz: 'America/Los_Angeles' },
+];
+const STEP = 15;          // minutes per slider step
+const SLOTS = 96;         // steps in a day
+const MIN = 60000;
+const AWAKE = [7, 23];
+const WORK = [9, 17];
+
+const numFmt = {};
+const dayFmt = {};
+
+// The wall-clock date and time in a zone at an instant.
+function parts(tz, ms) {
+  const f = numFmt[tz] || (numFmt[tz] = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }));
+  const o = {};
+  for (const p of f.formatToParts(ms)) o[p.type] = p.value;
+  return { y: +o.year, mo: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute };
+}
+
+// Minutes the zone is ahead of UTC at an instant (summer time included).
+function offsetMin(tz, ms) {
+  const p = parts(tz, ms);
+  const wall = Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi);
+  return Math.round((wall - Math.floor(ms / MIN) * MIN) / MIN);
+}
+
+// The instant at which a calendar day starts in a zone.
+function midnightUtc(tz, y, mo, d) {
+  const guess = Date.UTC(y, mo - 1, d);
+  const first = guess - offsetMin(tz, guess) * MIN;
+  return guess - offsetMin(tz, first) * MIN;
+}
+
+function localMin(tz, ms) {
+  const p = parts(tz, ms);
+  return p.h * 60 + p.mi;
+}
+
+function stateOf(tz, ms) {
+  const h = parts(tz, ms).h;
+  if (h >= WORK[0] && h < WORK[1]) return 'work';
+  if (h >= AWAKE[0] && h < AWAKE[1]) return 'awake';
+  return 'sleep';
+}
+
+// Minutes after the strip's start at which the zone's clock reads m.
+function slotFor(tz, base, m) {
+  let best = 0, bestD = Infinity;
+  for (let k = 0; k < SLOTS; k++) {
+    const diff = Math.abs(localMin(tz, base + k * STEP * MIN) - m);
+    const d = Math.min(diff, 1440 - diff);
+    if (d < bestD) { bestD = d; best = k; }
+  }
+  return best * STEP;
+}
+
+// Runs of true in a list that wraps round, as { start, len }.
+function runs(flags) {
+  const n = flags.length;
+  if (flags.every(Boolean)) return [{ start: 0, len: n }];
+  if (!flags.some(Boolean)) return [];
+  let i0 = 0;
+  while (!(flags[i0] && !flags[(i0 - 1 + n) % n])) i0++;
+  const out = [];
+  let cur = null;
+  for (let j = 0; j < n; j++) {
+    const i = (i0 + j) % n;
+    if (flags[i]) {
+      if (cur) cur.len++; else { cur = { start: i, len: 1 }; out.push(cur); }
+    } else cur = null;
+  }
+  return out;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+
+function dayLabel(tz, ms) {
+  const f = dayFmt[tz] || (dayFmt[tz] = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, weekday: 'short', day: 'numeric', month: 'short',
+  }));
+  return f.format(ms).replace(',', '');
+}
+
+function utcLabel(tz, ms) {
+  const off = offsetMin(tz, ms);
+  return 'UTC' + (off < 0 ? '−' : '+') + Math.abs(off) / 60;
+}
+
+function hoursText(min) {
+  const h = Math.abs(min) / 60;
+  return h + (h === 1 ? ' hour' : ' hours');
+}
+
+// ---------------------------------------------------------------- the page
+
+function init() {
+  const $ = (id) => document.getElementById(id);
+  const stateWord = { work: 'working hours', awake: 'awake', sleep: 'night' };
+  const state = { date: '', baseIdx: 0, t: 0 };
+
+  const baseMs = () => {
+    const [y, mo, d] = state.date.split('-').map(Number);
+    return midnightUtc(CITIES[state.baseIdx].tz, y, mo, d);
+  };
+  const nowMs = () => baseMs() + state.t * MIN;
+
+  function setFromInstant(ms) {
+    const tz = CITIES[state.baseIdx].tz;
+    const p = parts(tz, ms);
+    state.date = p.y + '-' + pad(p.mo) + '-' + pad(p.d);
+    state.t = Math.floor((p.h * 60 + p.mi) / STEP) * STEP;
+  }
+
+  // Static pieces
+  $('base').innerHTML = CITIES.map((c, i) => '<option value="' + i + '">' + c.name + '</option>').join('');
+  $('labels').innerHTML = CITIES.map((c) =>
+    '<div class="lab"><span class="name">' + c.name + '</span>' +
+    '<span class="time" id="time-' + c.id + '"></span>' +
+    '<span class="meta" id="meta-' + c.id + '"></span></div>').join('');
+  $('sliders').innerHTML = CITIES.map((c) =>
+    '<label class="name" for="sl-' + c.id + '">' + c.name + '</label>' +
+    '<input type="range" id="sl-' + c.id + '" min="0" max="' + (1440 - STEP) + '" step="' + STEP + '">' +
+    '<output id="out-' + c.id + '"></output>').join('') +
+    '<div class="ticks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>';
+
+  function drawDay() {
+    const base = baseMs();
+    let html = '';
+    for (const c of CITIES) {
+      html += '<div class="strip">';
+      for (let i = 0; i < 24; i++) {
+        const ms = base + i * 60 * MIN;
+        const h = parts(c.tz, ms).h;
+        const tip = CITIES.map((x) => x.name + ' ' + hhmm(localMin(x.tz, ms))).join('  =  ');
+        html += '<div class="cell ' + stateOf(c.tz, ms) + (h === 0 ? ' midnight' : '') +
+          '" title="' + tip + '">' + pad(h) + '</div>';
+      }
+      html += '</div>';
+    }
+    $('strips').innerHTML = html + '<div class="marker" id="marker"></div>';
+    drawOverlaps(base);
+  }
+
+  function drawOverlaps(base) {
+    const awake = CITIES.map((c) => {
+      const row = [];
+      for (let k = 0; k < SLOTS; k++) {
+        const h = parts(c.tz, base + k * STEP * MIN).h;
+        row.push(h >= AWAKE[0] && h < AWAKE[1]);
+      }
+      return row;
+    });
+    const sets = [];
+    for (let a = 0; a < CITIES.length; a++) for (let b = a + 1; b < CITIES.length; b++) sets.push([a, b]);
+    sets.push(CITIES.map((_, i) => i));
+    let html = '<tr><th>Who</th>' + CITIES.map((c) => '<th>' + c.name + ' time</th>').join('') + '</tr>';
+    for (const set of sets) {
+      const who = set.length === CITIES.length ? 'All four' : set.map((i) => CITIES[i].name).join(' and ');
+      const flags = awake[0].map((_, k) => set.every((i) => awake[i][k]));
+      const rs = runs(flags);
+      html += '<tr><td>' + who + '</td>';
+      if (!rs.length) {
+        html += '<td class="none" colspan="' + CITIES.length + '">never at the same time</td>';
+      } else {
+        CITIES.forEach((c, i) => {
+          const text = rs.map((r) => {
+            const a = base + r.start * STEP * MIN;
+            const b = a + r.len * STEP * MIN;
+            return hhmm(localMin(c.tz, a)) + ' to ' + hhmm(localMin(c.tz, b));
+          }).join(', ');
+          html += '<td class="' + (set.includes(i) ? '' : 'off') + '">' + text + '</td>';
+        });
+      }
+      html += '</tr>';
+    }
+    $('overlaps').innerHTML = html;
+    $('note').textContent = 'Grey times belong to the cities that are not part of that pair. ' +
+      'London, Berlin and San Francisco change their clocks in spring and autumn, China does not, so the gaps depend on the date.';
+  }
+
+  function drawTime() {
+    const ms = nowMs();
+    $('marker').style.left = (state.t / 1440 * 100) + '%';
+    $('date').value = state.date;
+    $('base').value = String(state.baseIdx);
+
+    const baseCity = CITIES[state.baseIdx];
+    const bp = parts(baseCity.tz, ms);
+    const baseDay = Date.UTC(bp.y, bp.mo - 1, bp.d);
+
+    for (const c of CITIES) {
+      const m = localMin(c.tz, ms);
+      const st = stateOf(c.tz, ms);
+      $('time-' + c.id).textContent = hhmm(m);
+      $('meta-' + c.id).innerHTML = '<i class="sw ' + st + '"></i>' + dayLabel(c.tz, ms) +
+        ' · ' + utcLabel(c.tz, ms) + ' · ' + stateWord[st];
+      $('sl-' + c.id).value = String(m);
+      $('out-' + c.id).textContent = hhmm(m);
+    }
+
+    const others = CITIES.filter((c) => c !== baseCity).map((c) => {
+      const p = parts(c.tz, ms);
+      const dd = Math.round((Date.UTC(p.y, p.mo - 1, p.d) - baseDay) / 86400000);
+      const when = dd > 0 ? ' the next day' : dd < 0 ? ' the day before' : '';
+      return '<b>' + hhmm(p.h * 60 + p.mi) + '</b>' + when + ' in ' + c.name;
+    });
+    const gaps = CITIES.map((_, i) => [i, state.baseIdx]).filter(([a, b]) => a !== b).map(([a, b]) => {
+      const diff = offsetMin(CITIES[a].tz, ms) - offsetMin(CITIES[b].tz, ms);
+      if (diff === 0) return CITIES[a].name + ' and ' + CITIES[b].name + ' have the same time';
+      return CITIES[a].name + ' is ' + hoursText(diff) + (diff > 0 ? ' ahead of ' : ' behind ') + CITIES[b].name;
+    });
+    $('sentence').innerHTML = 'When it is <b>' + hhmm(bp.h * 60 + bp.mi) + '</b> in ' + baseCity.name +
+      ', it is ' + others.slice(0, -1).join(', ') + ' and ' + others[others.length - 1] + '.<br>' + gaps.join(' · ') + '.';
+  }
+
+  function drawAll() { drawDay(); drawTime(); }
+
+  // Controls
+  for (const c of CITIES) {
+    $('sl-' + c.id).addEventListener('input', (e) => {
+      state.t = slotFor(c.tz, baseMs(), +e.target.value);
+      drawTime();
+    });
+  }
+  $('date').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    state.date = e.target.value;
+    drawAll();
+  });
+  $('base').addEventListener('change', (e) => {
+    const ms = nowMs();
+    state.baseIdx = +e.target.value;
+    setFromInstant(ms);
+    drawAll();
+  });
+  $('now').addEventListener('click', () => { setFromInstant(Date.now()); drawAll(); });
+
+  // Dragging on the strips moves the time too.
+  const strips = $('strips');
+  let dragging = false;
+  const moveTo = (e) => {
+    const r = strips.getBoundingClientRect();
+    const f = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 0.99999);
+    state.t = Math.floor(f * SLOTS) * STEP;
+    drawTime();
+  };
+  strips.addEventListener('pointerdown', (e) => { dragging = true; strips.setPointerCapture(e.pointerId); moveTo(e); });
+  strips.addEventListener('pointermove', (e) => { if (dragging) moveTo(e); });
+  strips.addEventListener('pointerup', () => { dragging = false; });
+  strips.addEventListener('pointercancel', () => { dragging = false; });
+
+  setFromInstant(Date.now());
+  drawAll();
+}
+
+if (typeof document !== 'undefined') init();
+else module.exports = { CITIES, parts, offsetMin, midnightUtc, localMin, stateOf, slotFor, runs, hhmm };
+</script>
+</body>
+</html>
